@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PoW Miner - Dark Mode Edition</title>
+    <style>
+        :root {
+            --primary: #3b82f6;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --input-bg: #ffffff;
+            --input-border: #cbd5e1;
+            --secondary-bg: #f1f5f9;
+        }
+
+        /* Dark Mode Variables */
+        [data-theme="dark"] {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f1f5f9;
+            --input-bg: #334155;
+            --input-border: #475569;
+            --secondary-bg: #0f172a;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            transition: background-color 0.3s, color 0.3s;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container { max-width: 850px; margin: 0 auto; }
+
+        .header-flex {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .card {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            margin-bottom: 2rem;
+        }
+
+        h1, h2 { color: var(--primary); margin-top: 0; }
+
+        .input-group { margin-bottom: 1.2rem; }
+
+        label { display: block; font-weight: 600; margin-bottom: 0.5rem; }
+
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--input-bg);
+            border: 1px solid var(--input-border);
+            color: var(--text);
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-family: 'Fira Code', monospace;
+        }
+
+        .controls { display: flex; gap: 15px; align-items: center; margin-top: 1rem; }
+
+        /* Buttons */
+        button {
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            border: none;
+            transition: transform 0.1s;
+        }
+
+        #mineBtn { background: var(--primary); color: white; flex-grow: 1; }
+        #themeToggle { background: #64748b; color: white; padding: 8px 16px; }
+        button:active { transform: scale(0.98); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Stats Grid */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+            background: var(--secondary-bg);
+            padding: 1.2rem;
+            border-radius: 12px;
+        }
+
+        .stat-item span { display: block; font-size: 1.2rem; font-weight: bold; }
+
+        .hash-display {
+            word-break: break-all;
+            font-family: monospace;
+            background: #000;
+            color: #10b981;
+            padding: 1.2rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+            border: 1px solid #10b981;
+        }
+
+        /* Q&A Section */
+        .qa-item {
+            margin-bottom: 1.5rem;
+            padding: 1rem;
+            border-radius: 8px;
+            background: var(--card);
+            border-left: 4px solid var(--primary);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-flex">
+        <h1>⛏️ PoW Explorer</h1>
+        <button id="themeToggle">🌓 Toggle Dark Mode</button>
+    </div>
+
+    <div class="card">
+        <div class="input-group">
+            <label>Block Data (Transactions):</label>
+            <textarea id="blockData" rows="3">Block #1: Alice -> Bob (5 BTC)</textarea>
+        </div>
+
+        <div class="input-group">
+            <label>Mining Difficulty (Target Zeros):</label>
+            <input type="number" id="difficulty" value="4" min="1" max="8">
+        </div>
+
+        <div class="controls">
+            <button id="mineBtn">Start Mining Process</button>
+        </div>
+
+        <div class="stats">
+            <div class="stat-item">Nonce <span id="nonceVal">0</span></div>
+            <div class="stat-item">Time <span id="timerVal">0s</span></div>
+            <div class="stat-item">Speed <span id="hpsVal">0 H/s</span></div>
+        </div>
+
+        <div class="hash-display" id="hashOutput">
+            Waiting for mining to start...
+        </div>
+    </div>
+
+    <div class="qa-section">
+        <h2>Learning Center</h2>
+        <div id="qaContent"></div>
+    </div>
+</div>
+
+<script>
+    // --- Theme Logic ---
+    const themeToggle = document.getElementById('themeToggle');
+    const currentTheme = localStorage.getItem('theme') || 'light';
+    
+    document.documentElement.setAttribute('data-theme', currentTheme);
+
+    themeToggle.addEventListener('click', () => {
+        let theme = document.documentElement.getAttribute('data-theme');
+        let newTheme = theme === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', newTheme);
+        localStorage.setItem('theme', newTheme);
+    });
+
+    // --- SHA-256 Mining Logic ---
+    async function sha256(message) {
+        const msgBuffer = new TextEncoder().encode(message);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    const mineBtn = document.getElementById('mineBtn');
+
+    mineBtn.addEventListener('click', async () => {
+        const data = document.getElementById('blockData').value;
+        const difficulty = parseInt(document.getElementById('difficulty').value);
+        const target = '0'.repeat(difficulty);
+        
+        mineBtn.disabled = true;
+        mineBtn.innerText = "Mining in progress...";
+        
+        let nonce = 0;
+        let hash = "";
+        const startTime = Date.now();
+
+        while (true) {
+            hash = await sha256(data + nonce);
+            if (hash.startsWith(target)) break;
+            nonce++;
+            
+            if (nonce % 500 === 0) {
+                const now = Date.now();
+                const elapsed = (now - startTime) / 1000;
+                document.getElementById('nonceVal').innerText = nonce.toLocaleString();
+                document.getElementById('timerVal').innerText = elapsed.toFixed(1) + 's';
+                document.getElementById('hpsVal').innerText = Math.floor(nonce / elapsed) + ' H/s';
+                await new Promise(r => setTimeout(r, 0)); 
+            }
+        }
+
+        const totalTime = (Date.now() - startTime) / 1000;
+        document.getElementById('nonceVal').innerText = nonce.toLocaleString();
+        document.getElementById('timerVal').innerText = totalTime.toFixed(3) + 's';
+        document.getElementById('hashOutput').innerText = hash;
+        mineBtn.innerText = "Block Mined! Click to Reset";
+        mineBtn.disabled = false;
+    });
+
+    // --- Content ---
+    const qaData = [
+        {
+            q: "What is PoW?",
+            a: "Proof of Work (PoW) is a consensus mechanism used in blockchain systems where miners must solve complex mathematical puzzles by performing computational work. This process ensures that only valid transactions are added to the blockchain and prevents fraud or double-spending."
+        },
+        {
+            q: "Why is mining hard?",
+            a: "PoW is secure because altering any block would require re-mining that block and all subsequent blocks, which demands enormous computational power. This makes attacks practically infe"
+        },
+        {
+            q: "Real-world example?",
+            a: "Bitcoin is the most well-known real-world example of Proof of Work. Miners compete globally to solve puzzles and add new blocks to the Bitcoin blockchain."
+
+        },
+         {
+            q: "What is nonce?",
+            a: "A nonce is a number that miners continuously change while attempting to generate a valid hash. It has no fixed value and is used only once per attempt, making it essential in the mining process."
+        },
+        {
+            q: "Drawback?",
+            a: "The main drawback of PoW is its high energy consumption, as mining requires powerful hardware and continuous computation, leading to increased electricity usage and environmental concerns. give this questions in this object"
+
+        },
+
+    ];
+
+    const qaContainer = document.getElementById('qaContent');
+    qaData.forEach(item => {
+        qaContainer.innerHTML += `
+            <div class="qa-item">
+                <strong>${item.q}</strong>
+                <p>${item.a}</p>
+            </div>
+        `;
+    });
+</script>
+</body>
+</html>
